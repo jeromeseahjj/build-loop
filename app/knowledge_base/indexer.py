@@ -6,18 +6,58 @@ from pathlib import Path
 import lancedb
 from dotenv import load_dotenv
 from langchain_ollama import OllamaEmbeddings
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_text_splitters import (
+    MarkdownHeaderTextSplitter,
+    RecursiveCharacterTextSplitter,
+)
 
 from .sources import resolve_project_documents
-
 
 TABLE_NAME = "project_chunks"
 DATABASE_PATH = Path(__file__).resolve().parents[2] / ".data" / "lancedb"
 
-TEXT_SPLITTER = RecursiveCharacterTextSplitter(
+MARKDOWN_SPLITTER = MarkdownHeaderTextSplitter(
+    headers_to_split_on=[
+        ("#", "h1"),
+        ("##", "h2"),
+        ("###", "h3"),
+        ("####", "h4"),
+    ],
+    strip_headers=True,
+)
+
+LONG_SECTION_SPLITTER = RecursiveCharacterTextSplitter(
     chunk_size=900,
     chunk_overlap=120,
 )
+
+
+def _split_markdown(content: str) -> list[tuple[str, str]]:
+    chunks = []
+
+    for section in MARKDOWN_SPLITTER.split_text(content):
+        heading_path = " > ".join(
+            section.metadata[key]
+            for key in ("h1", "h2", "h3", "h4")
+            if key in section.metadata
+        )
+        body = section.page_content.strip()
+
+        if not body:
+            continue
+
+        if len(body) > 900:
+            section_chunks = LONG_SECTION_SPLITTER.split_text(body)
+        else:
+            section_chunks = [body]
+
+        for text in section_chunks:
+            if heading_path:
+                text = f"{heading_path}\n\n{text}"
+
+            chunks.append((heading_path, text))
+
+    return chunks
 
 
 def _sql_literal(value: str) -> str:
@@ -30,16 +70,13 @@ def _get_existing_hashes(table, project: str) -> dict[str, str]:
     project_filter = f"project = {_sql_literal(project)}"
 
     rows = (
-        table.query()
+        table.search()
         .where(project_filter)
         .select(["source_path", "content_hash"])
         .to_list()
     )
 
-    return {
-        row["source_path"]: row["content_hash"]
-        for row in rows
-    }
+    return {row["source_path"]: row["content_hash"] for row in rows}
 
 
 def index_project(
@@ -61,9 +98,7 @@ def index_project(
 
     current_documents = {}
     for document in documents:
-        content_hash = hashlib.sha256(
-            document.content.encode("utf-8")
-        ).hexdigest()
+        content_hash = hashlib.sha256(document.content.encode("utf-8")).hexdigest()
         current_documents[document.source_path] = (document, content_hash)
 
     changed_paths = {
@@ -78,13 +113,10 @@ def index_project(
     for source_path in sorted(changed_paths):
         document, content_hash = current_documents[source_path]
 
-        for chunk_number, text in enumerate(
-            TEXT_SPLITTER.split_text(document.content)
+        for chunk_number, (heading_path, text) in enumerate(
+            _split_markdown(document.content)
         ):
-            if text.strip():
-                chunks.append(
-                    (document, content_hash, chunk_number, text)
-                )
+            chunks.append((document, content_hash, chunk_number, heading_path, text))
 
     if chunks:
         embeddings = OllamaEmbeddings(
@@ -98,14 +130,11 @@ def index_project(
             ),
         )
 
-        vectors = embeddings.embed_documents(
-            [chunk[3] for chunk in chunks]
-        )
+        vectors = embeddings.embed_documents([chunk[4] for chunk in chunks])
 
         records = []
-        for (document, content_hash, chunk_number, text), vector in zip(
-            chunks, vectors
-        ):
+        for chunk, vector in zip(chunks, vectors):
+            document, content_hash, chunk_number, heading_path, text = chunk
             chunk_id = hashlib.sha256(
                 (
                     f"{project}\0{document.source_path}\0"
@@ -117,6 +146,7 @@ def index_project(
                 {
                     "id": chunk_id,
                     "project": document.project,
+                    "heading_path": heading_path,
                     "document_type": document.document_type,
                     "source_path": document.source_path,
                     "content_hash": content_hash,
