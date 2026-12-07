@@ -11,6 +11,9 @@ venv/
 .env.*
 !.env.example
 
+# Local storage
+/.data/
+
 # Test and tool caches
 .pytest_cache/
 .mypy_cache/

@@ -1,0 +1,5 @@
+fastapi
+python-dotenv
+langchain-ollama
+langchain-text-splitters
+lancedb
