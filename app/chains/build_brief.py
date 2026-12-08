@@ -1,15 +1,23 @@
 import argparse
+import hashlib
 import json
 import math
 import os
+import re
+
 from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
 
+from app.chains.build_backlog import load_backlog, save_backlog
 from app.knowledge_base.retriever import retrieve_context
+from app.knowledge_base.sources import PROJECT_SLUG
+from app.schemas.build_backlog import BacklogItem
 from app.schemas.build_brief import BuildBrief
+
+PROJECTS_ROOT = Path(__file__).resolve().parents[1] / "docs" / "projects"
 
 
 def create_build_brief(requirement: str, project: str) -> BuildBrief:
@@ -19,20 +27,14 @@ def create_build_brief(requirement: str, project: str) -> BuildBrief:
 
     source_catalog = {}
     for chunk in chunks:
-        title = (
-            Path(chunk.source_path)
-            .stem.replace("-", " ")
-            .replace("_", " ")
-            .title()
-        )
+        title = Path(chunk.source_path).stem.replace("-", " ").replace("_", " ").title()
         source_catalog.setdefault(
             chunk.source_id,
             {"title": title, "path": chunk.source_path},
         )
 
     context = "\n\n".join(
-        f"[{chunk.source_id}] {chunk.source_path}\n{chunk.text}"
-        for chunk in chunks
+        f"[{chunk.source_id}] {chunk.source_path}\n{chunk.text}" for chunk in chunks
     )
 
     prompt = f"""
@@ -76,7 +78,7 @@ For source references:
         base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
         num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "32768")),
         temperature=0,
-        reasoning=False
+        reasoning=False,
     )
 
     structured_model = model.with_structured_output(
@@ -132,13 +134,90 @@ For source references:
     return brief
 
 
+def load_or_create_build_brief(
+    project: str, item: BacklogItem
+) -> tuple[BuildBrief, str]:
+    if not PROJECT_SLUG.fullmatch(project):
+        raise ValueError(f"Invalid project slug: {project!r}")
+
+    # The backlog ID becomes part of a filename, so check the full ID format.
+    if not re.fullmatch(r"BL-\d{3,}", item.backlog_id):
+        raise ValueError(f"Invalid backlog ID: {item.backlog_id!r}")
+
+    projects_root = PROJECTS_ROOT.resolve()
+    project_dir = projects_root / project
+
+    if project_dir.is_symlink() or not project_dir.is_dir():
+        raise FileNotFoundError(f"Invalid project folder: {project_dir}")
+
+    if project_dir.resolve().parent != projects_root:
+        raise ValueError("Project must be a direct child of projects/.")
+
+    archive_dir = project_dir / "BuildBriefs"
+    archive_dir.mkdir(exist_ok=True)
+    archive_path = archive_dir / f"{item.backlog_id}.json"
+    relative_path = archive_path.relative_to(project_dir).as_posix()
+    requirement_hash = hashlib.sha256(item.requirement.encode("utf-8")).hexdigest()
+
+    if archive_path.exists():
+        saved_record = json.loads(
+            archive_path.read_text(encoding="utf-8")
+        )
+
+        # Ensuring that the backlog_id inside the previously saved record
+        # matches the saved_record file name.
+        if saved_record["backlog_id"] != item.backlog_id:
+            raise ValueError("Archived BuildBrief has the wrong backlog ID.")
+
+        if saved_record["requirement_sha256"] != requirement_hash:
+            raise ValueError(
+                "The backlog requirement changed after this BuildBrief "
+                "was generated. Create a new backlog ID to preserve both."
+            )
+
+        brief = BuildBrief.model_validate(saved_record["brief"])
+        item.buildbrief_path = relative_path
+        return brief, relative_path
+
+    # If it doesn't exist we create it
+    brief = create_build_brief(item.requirement, project)
+    saved_record = {
+        "backlog_id": item.backlog_id,
+        "requirement_sha256": requirement_hash,
+        "brief": brief.model_dump(mode="json")
+    }
+
+    temporary_path = archive_path.with_suffix(".json.tmp")
+    temporary_path.write_text(
+        json.dumps(saved_record, indent=2),
+        encoding="utf-8"
+    )
+    temporary_path.replace(archive_path)
+    item.buildbrief_path = relative_path
+    return brief, relative_path
+
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("project", help="Project slug, such as my-project")
-    parser.add_argument("requirement", help="Requirement to turn into a brief")
+    parser.add_argument("project", help="Project slug, such as clippy")
+    parser.add_argument("backlog_id", help="Backlog item ID, such as BL-001")
     args = parser.parse_args()
 
-    brief = create_build_brief(args.requirement, args.project)
+    backlog = load_backlog(args.project)
+    item = next(
+        (item for item in backlog.backlog_items
+         if item.backlog_id == args.backlog_id),
+        None,
+    )
+
+    if item is None:
+        parser.error(f"Backlog item {args.backlog_id!r} was not found.")
+
+    brief, brief_path = load_or_create_build_brief(args.project, item)
+    save_backlog(args.project, backlog)
+
+    print(f"BuildBrief saved or loaded from {brief_path}")
     print(brief.model_dump_json(indent=2))
 
 
