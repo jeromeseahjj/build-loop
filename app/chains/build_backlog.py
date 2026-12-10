@@ -3,8 +3,8 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from langchain_ollama import ChatOllama
 
+from app.ai.models import get_chat_model
 from app.knowledge_base.retriever import retrieve_context
 from app.knowledge_base.sources import PROJECT_SLUG
 from app.schemas.build_backlog import BuildBacklog
@@ -113,14 +113,7 @@ def generate_build_backlog(requirement: str, project: str) -> BuildBacklog:
         </retrieved_project_guidance>
     """
 
-    model = ChatOllama(
-        model=os.environ["OLLAMA_MODEL"],
-        base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
-        num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "32768")),
-        temperature=0,
-        reasoning=False
-    )
-
+    model = get_chat_model("ollama")
     structured_model = model.with_structured_output(
         BuildBacklog,
         method="json_schema"

@@ -1,6 +1,7 @@
 fastapi
 python-dotenv
 langchain-ollama
+langchain-deepseek
 langchain-text-splitters
 lancedb
 uvicorn
