@@ -4,3 +4,4 @@ langchain-ollama
 langchain-text-splitters
 lancedb
 uvicorn
+langgraph
