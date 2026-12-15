@@ -11,6 +11,9 @@ venv/
 .env.*
 !.env.example
 
+# Local BuildLoop configuration
+/buildloop.toml
+
 # Local storage
 /.data/
 

@@ -1,0 +1,28 @@
+[chains]
+default_model_alias = "local"
+
+[chains.build_backlog]
+model_alias = "planning"
+
+[chains.build_implementation_plan]
+model_alias= "planning"
+
+[models.local]
+provider = "ollama"
+model = "gemma4:12b-mlx"
+structured_output_method = "json_schema"
+
+[models.dsflash]
+provider = "deepseek"
+model = "deepseek-flash"
+structured_output_method = "function_calling"
+
+[models.dspro]
+provider = "deepseek"
+model = "deepseek-v4-pro"
+structured_output_method = "function_calling"
+
+[models.planning]
+provider = "deepseek"
+model = "deepseek-v4-pro"
+structured_output_method = "function_calling"
