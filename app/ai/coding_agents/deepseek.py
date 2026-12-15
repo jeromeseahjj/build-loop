@@ -231,7 +231,7 @@ class DeepSeekCodingAgent(CodingAgent):
             messages = [
                 SystemMessage(
                     content=(
-                        "You are a coding agent working in the user's project directory. "
+                    "You are a coding agent working in the user's project directory. "
                     "Start by discovering the repository with list_files. Follow its "
                     "next_offset pages as needed. If the task includes a plan, use it "
                     "with the repository structure to identify every likely affected "
