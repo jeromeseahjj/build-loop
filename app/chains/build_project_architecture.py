@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
 
 from app.knowledge_base.retriever import retrieve_context
-from app.ai.models import get_chat_model
+from app.ai.models import get_structured_chain_model
 from app.knowledge_base.sources import PROJECT_SLUG
 from app.schemas.build_project_architecture import ProjectArchitecture
 
@@ -108,11 +108,9 @@ Set the project field to exactly "{project}".
 </allowed_sources>
 """
 
-    model = model = get_chat_model("ollama")
-
-    structured_model = model.with_structured_output(
-        ProjectArchitecture,
-        method="json_schema",
+    structured_model = get_structured_chain_model(
+            "build_project_architecture",
+            ProjectArchitecture
     )
 
     architecture = structured_model.invoke(prompt)

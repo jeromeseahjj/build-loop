@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from langchain_ollama import ChatOllama
 
 from app.chains.build_backlog import load_backlog
-from app.ai.models import get_chat_model
+from app.ai.models import get_structured_chain_model
 from app.knowledge_base.sources import PROJECT_SLUG
 from app.schemas.build_brief import BuildBrief
 from app.schemas.build_implementation_plan import BuildImplementationPlan
@@ -166,11 +166,9 @@ Set project to exactly "{project}" and backlog_id to exactly "{backlog_id}".
 </project_architecture>
 """
 
-    model = model = get_chat_model("ollama")
-    
-    structured_model = model.with_structured_output(
-        BuildImplementationPlan,
-        method="json_schema",
+    structured_model = get_structured_chain_model(
+        "build_implementation_plan",
+        BuildImplementationPlan
     )
     plan = structured_model.invoke(prompt)
 

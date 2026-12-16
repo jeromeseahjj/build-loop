@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 
 from app.chains.build_backlog import load_backlog, save_backlog
 from app.knowledge_base.retriever import retrieve_context
-from app.ai.models import get_chat_model
+from app.ai.models import get_structured_chain_model
 from app.knowledge_base.sources import PROJECT_SLUG
 from app.schemas.build_backlog import BacklogItem
 from app.schemas.build_brief import BuildBrief
@@ -74,11 +74,9 @@ For source references:
 </allowed_sources>
 """
 
-    model = get_chat_model("ollama")
-
-    structured_model = model.with_structured_output(
+    structured_model = get_structured_chain_model(
+        "build_brief",
         BuildBrief,
-        method="json_schema",
         include_raw=True,
     )
 
@@ -155,9 +153,7 @@ def load_or_create_build_brief(
     requirement_hash = hashlib.sha256(item.requirement.encode("utf-8")).hexdigest()
 
     if archive_path.exists():
-        saved_record = json.loads(
-            archive_path.read_text(encoding="utf-8")
-        )
+        saved_record = json.loads(archive_path.read_text(encoding="utf-8"))
 
         # Ensuring that the backlog_id inside the previously saved record
         # matches the saved_record file name.
@@ -179,18 +175,14 @@ def load_or_create_build_brief(
     saved_record = {
         "backlog_id": item.backlog_id,
         "requirement_sha256": requirement_hash,
-        "brief": brief.model_dump(mode="json")
+        "brief": brief.model_dump(mode="json"),
     }
 
     temporary_path = archive_path.with_suffix(".json.tmp")
-    temporary_path.write_text(
-        json.dumps(saved_record, indent=2),
-        encoding="utf-8"
-    )
+    temporary_path.write_text(json.dumps(saved_record, indent=2), encoding="utf-8")
     temporary_path.replace(archive_path)
     item.buildbrief_path = relative_path
     return brief, relative_path
-
 
 
 def main() -> None:
@@ -201,8 +193,7 @@ def main() -> None:
 
     backlog = load_backlog(args.project)
     item = next(
-        (item for item in backlog.backlog_items
-         if item.backlog_id == args.backlog_id),
+        (item for item in backlog.backlog_items if item.backlog_id == args.backlog_id),
         None,
     )
 

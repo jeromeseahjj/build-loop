@@ -4,7 +4,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from app.ai.models import get_chat_model
+from app.ai.models import get_structured_chain_model
 from app.knowledge_base.retriever import retrieve_context
 from app.knowledge_base.sources import PROJECT_SLUG
 from app.schemas.build_backlog import BuildBacklog
@@ -113,10 +113,9 @@ def generate_build_backlog(requirement: str, project: str) -> BuildBacklog:
         </retrieved_project_guidance>
     """
 
-    model = get_chat_model("ollama")
-    structured_model = model.with_structured_output(
-        BuildBacklog,
-        method="json_schema"
+    structured_model = get_structured_chain_model(
+        "build_backlog",
+        BuildBacklog
     )
 
     backlog = structured_model.invoke(prompt)
