@@ -11,6 +11,6 @@ def get_coding_agent(
         case "codex":
             return CodexCodingAgent(model_name=model_name, profile=profile)
         case "deepseek":
-            return DeepSeekCodingAgent()
+            return DeepSeekCodingAgent(model_name=model_name)
         case _:
             raise ValueError(f"Unknown coding agent: {provider}")

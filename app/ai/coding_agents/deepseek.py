@@ -1,5 +1,7 @@
 import os
+import json
 import shutil
+import tempfile
 import subprocess
 from pathlib import Path
 
@@ -11,11 +13,13 @@ class DeepSeekCodingAgent(CodingAgent):
     def __init__(
         self,
         timeout_seconds: int = 1000,
+        model_name: str | None = None,
         dsh_home: Path | None = None
     ) -> None:
         default_home = Path.home() / ".local" / "share" / "build-loop" / "dsh"
         configured_home = dsh_home or os.environ.get("DSH_HOME") or default_home
 
+        self.model_name = model_name
         self.dsh_home = Path(configured_home).expanduser().resolve()
         self.timeout_seconds = timeout_seconds
 
@@ -59,21 +63,33 @@ class DeepSeekCodingAgent(CodingAgent):
             "workspace-write",
             "--approval-policy",
             "never",
-            "-",
         ]
 
         try:
-            completed = subprocess.run(
-                command,
-                input=prompt,
-                cwd=workspace,
-                env=env,
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout_seconds,
-                check=False
-            )
+            # Creates a temporary yaml file that can overwrite what model to use on the deepseek harness
+            with tempfile.TemporaryDirectory(prefix="buildloop-dsh-") as temp_dir:
+                if self.model_name is not None:
+                    patch_path = Path(temp_dir) / "model.patch.yml"
+                    patch_path.write_text(
+                        "- id: agent-default-model\n"
+                        "  config:\n"
+                        "    provider: deepseek-official\n"
+                        f"    model: {json.dumps(self.model_name)}\n",
+                        encoding="utf-8",
+                    )
+                    command.extend(["--patch", str(patch_path)])
+
+                completed = subprocess.run(
+                    [*command, "-"],
+                    input=prompt,
+                    cwd=workspace,
+                    env=env,
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=self.timeout_seconds,
+                    check=False,
+                )
         except subprocess.TimeoutExpired as error:
             raise TimeoutError(
                 f"DeepSeek Harness exceeded the {self.timeout_seconds}-second timeout."

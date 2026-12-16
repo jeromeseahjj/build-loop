@@ -7,6 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from app.chains.build_backlog import load_backlog, save_backlog
 from app.chains.build_brief import load_or_create_build_brief
 from app.ai.coding_agents.factory import get_coding_agent
+from app.config import get_graph_settings
 
 from app.chains.build_implementation_plan import (
     generate_implementation_plan,
@@ -96,7 +97,9 @@ def run_task(
     working_directory = Path(state["working_directory"])
     implementation_plan = Path(state["implementation_plan_path"])
     plan_text = implementation_plan.read_text(encoding="utf-8")
-    coding_agent = get_coding_agent("codex")
+    provider, model_name = get_graph_settings("build_implementation_workflow")
+    coding_agent = get_coding_agent(provider=provider, model_name=model_name)
+
     prompt = f"""
         Implement the task strictly according to the implementation plan below.
 

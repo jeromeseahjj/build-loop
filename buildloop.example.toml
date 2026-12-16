@@ -2,10 +2,16 @@
 default_model_alias = "local"
 
 [chains.build_backlog]
-model_alias = "planning"
+model_alias = "local"
 
 [chains.build_implementation_plan]
-model_alias= "planning"
+model_alias = "local"
+
+[chains.build_brief]
+model_alias = "local"
+
+[chains.build_project_architecture]
+model_alias = "local"
 
 [models.local]
 provider = "ollama"
@@ -24,5 +30,23 @@ structured_output_method = "function_calling"
 
 [models.planning]
 provider = "deepseek"
-model = "deepseek-v4-pro"
+model = "deepseek-flash"
 structured_output_method = "function_calling"
+
+[graphs]
+default_coding_agent_alias = "codex"
+
+[graphs.build_implementation_workflow]
+coding_agent_alias = "dsflash"
+
+[coding_agents.codex]
+provider = "codex"
+model = "gpt-6.1-sol"
+
+[coding_agents.dsflash]
+provider = "deepseek"
+model = "deepseek-flash"
+
+[coding_agents.dspro]
+provider = "deepseek"
+model = "deepseek-v4-pro"
