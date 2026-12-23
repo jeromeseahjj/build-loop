@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 from app.ai.coding_agents.base import CodingAgent, CodingAgentResult
+from app.ai.coding_agents.streaming import run_streaming_command
 
 class CodexCodingAgent(CodingAgent):
     def __init__(
@@ -43,13 +44,10 @@ class CodexCodingAgent(CodingAgent):
                 command.extend(["--model", self.model_name])
 
             command.extend(["--sandbox", "workspace-write", prompt])
-            completed = subprocess.run(
-                command,
-                cwd=working_directory,
-                capture_output=True,
-                text=True,
-                timeout=self.timeout_seconds,
-                check=False
+            completed = run_streaming_command(
+                command=command,
+                working_directory=working_directory,
+                timeout_seconds=self.timeout_seconds,
             )
         except subprocess.TimeoutExpired as error:
             raise TimeoutError(

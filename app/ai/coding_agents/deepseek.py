@@ -8,6 +8,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 from app.ai.coding_agents.base import CodingAgent, CodingAgentResult
+from app.ai.coding_agents.streaming import run_streaming_command
 
 class DeepSeekCodingAgent(CodingAgent):
     def __init__(
@@ -79,17 +80,13 @@ class DeepSeekCodingAgent(CodingAgent):
                     )
                     command.extend(["--patch", str(patch_path)])
 
-                completed = subprocess.run(
-                    [*command, "-"],
-                    input=prompt,
-                    cwd=workspace,
-                    env=env,
-                    capture_output=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=self.timeout_seconds,
-                    check=False,
-                )
+                completed = run_streaming_command(
+                        command=[*command, "-"],
+                        working_directory=workspace,
+                        timeout_seconds=self.timeout_seconds,
+                        env=env,
+                        input_text=prompt,
+                    )
         except subprocess.TimeoutExpired as error:
             raise TimeoutError(
                 f"DeepSeek Harness exceeded the {self.timeout_seconds}-second timeout."
